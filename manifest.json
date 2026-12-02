@@ -1,0 +1,26 @@
+{
+  "content_scripts": [
+    {
+      "css": [
+        "content.css"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "matches": [
+        "https://www.fool.com/premium/company/*"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "description": "Click any row on a Fool IQ financials table to plot it. Multi-metric charting with indexed and growth views, right where the table is.",
+  "icons": {
+    "128": "icon128.png"
+  },
+  "manifest_version": 3,
+  "name": "Fool IQ Plotter",
+  "version": "1.2.1",
+  "permissions": [
+    "storage"
+  ]
+}
