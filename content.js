@@ -347,6 +347,7 @@
     parsed: null,          // chronologized {periods, rows}
     selected: [],          // [{key, label, color}]
     mode: 'values',        // values | indexed | growth
+    range: 'all',          // all | 10 | 5 | 3 | 1  (years, by period label)
     chartType: 'auto',     // auto | line | bar (auto: percentages as lines, nominals as bars)
     tickerKey: null,
     smooth: true,
@@ -501,6 +502,13 @@
           '<button type="button" data-val="indexed">Indexed</button>' +
           '<button type="button" data-val="growth">Growth</button>' +
         '</div>' +
+        '<div class="fiqp-seg" data-seg="range">' +
+          '<button type="button" data-val="all" class="on">All</button>' +
+          '<button type="button" data-val="10">10Y</button>' +
+          '<button type="button" data-val="5">5Y</button>' +
+          '<button type="button" data-val="3">3Y</button>' +
+          '<button type="button" data-val="1">1Y</button>' +
+        '</div>' +
         '<div class="fiqp-seg" data-seg="type">' +
           '<button type="button" data-val="auto" class="on">Auto</button>' +
           '<button type="button" data-val="line">Line</button>' +
@@ -527,6 +535,7 @@
         segBtn.parentElement.querySelectorAll('button').forEach(function (b) { b.classList.remove('on'); });
         segBtn.classList.add('on');
         if (seg === 'mode') state.mode = segBtn.getAttribute('data-val');
+        if (seg === 'range') state.range = segBtn.getAttribute('data-val');
         if (seg === 'type') state.chartType = segBtn.getAttribute('data-val');
         render();
         return;
@@ -677,8 +686,25 @@
   }
 
   /* Decide axis assignment: returns {series:[{...s, axis:0|1, unit}], axes:[{unit},{unit?}], forcedIndexed} */
+  function periodYear(label) {
+    var m = /(\d{4})/.exec(label);
+    return m ? parseInt(m[1], 10) : null;
+  }
+
   function planSeries() {
     var periods = currentPeriods();
+    if (state.range !== 'all') {
+      var yrs = periods.map(periodYear).filter(function (y) { return y != null; });
+      if (yrs.length) {
+        var maxY = Math.max.apply(null, yrs);
+        var minY = maxY - parseInt(state.range, 10) + 1;
+        var filtered = periods.filter(function (p) {
+          var y = periodYear(p);
+          return y == null || y >= minY;   // TTM and undated periods always stay
+        });
+        if (filtered.length) periods = filtered;
+      }
+    }
     lastPeriods = periods;
     function build(selList) {
       return selList.map(function (s) {

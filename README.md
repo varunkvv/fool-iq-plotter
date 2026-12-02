@@ -29,6 +29,8 @@ To update later: `git pull`, click the reload arrow on the extension's card at
   remove it. Up to 6 metrics at once.
 - **Auto / Line / Bars** — in Auto, percentages and ratios draw as lines and
   nominal numbers as bars. Line or Bars forces everything one way.
+- **Range shortcuts** — All / 10Y / 5Y / 3Y / 1Y trim the chart to the most
+  recent years (TTM always stays). CSV and PNG exports respect the range.
 - **Values / Indexed / Growth** — raw values, indexed to 100 from the first
   period, or period-over-period % change. Growth always draws as lines.
 - **Cross-tab charting** — selections are saved per company, so you can pick
