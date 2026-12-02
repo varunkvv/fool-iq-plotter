@@ -10,11 +10,9 @@ annual and quarterly views, any ticker.
 
 ```bash
 git clone https://github.com/varunkvv/fool-iq-plotter.git
-cd fool-iq-plotter
-python3 make-icon.py   # generates icon128.png (needs Pillow); optional but recommended
 ```
 
-(Or download the zip and unzip it instead.) Then:
+(Or download the zip and unzip it instead.) Then, in the `fool-iq-plotter` folder:
 
 1. Keep the folder somewhere permanent — Chrome loads the extension from it.
 2. In Chrome, go to `chrome://extensions`.
