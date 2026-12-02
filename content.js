@@ -81,7 +81,14 @@
   }
 
   function regionContainer() {
-    return document.querySelector('[aria-label="Financial data table"], [aria-label="Ratios table"]');
+    return document.querySelector('[aria-label="Financial data table"], [aria-label="Ratios table"], ' +
+      '[aria-label="Estimates table"], [aria-label="Multiples table"], [aria-label$=" table"]');
+  }
+
+  /* Rows that should draw as lines in Auto mode even though their values are
+     plain numbers: valuation multiples and named ratios/yields. */
+  function ratioLabel(label) {
+    return /ratio|yield|^\s*p\/|\bev\/|\bpeg\b/i.test(label || '');
   }
 
   function periodLike(s) { return /ttm|\d{4}/i.test(s || ''); }
@@ -94,10 +101,12 @@
     var pctCount = values.filter(function (v) { return v && v.pct; }).length;
     var numCount = values.filter(Boolean).length;
     if (numCount === 0) return null;       // nothing plottable in this row
+    var isPct = numCount > 0 && pctCount >= numCount / 2;
     return {
       label: label,
       values: values.map(function (v) { return v ? v.value : null; }),
-      isPct: numCount > 0 && pctCount >= numCount / 2,
+      isPct: isPct,
+      lineKind: isPct || ratioLabel(label),
       els: els,
       hitEls: hitEls || els
     };
@@ -317,7 +326,7 @@
 
   var missPillFor = '', readyPillFor = '';
   function maybeShowMissPill() {
-    if (!/financials|growth/.test(location.pathname)) return;
+    if (!/financials|growth|estimates|multiples/.test(location.pathname)) return;
     if (missPillFor === location.pathname) return;
     missPillFor = location.pathname;
     showPill('Fool IQ Plotter is on, but could not read this table — let Muse know', true);
@@ -335,7 +344,7 @@
     return {
       periods: idx.map(function (i) { return parsed.periods[i]; }),
       rows: parsed.rows.map(function (r) {
-        return { label: r.label, isPct: r.isPct, els: r.els, hitEls: r.hitEls, values: idx.map(function (i) { return r.values[i]; }) };
+        return { label: r.label, isPct: r.isPct, lineKind: r.lineKind, els: r.els, hitEls: r.hitEls, values: idx.map(function (i) { return r.values[i]; }) };
       })
     };
   }
@@ -365,8 +374,9 @@
     if (ci >= 0 && parts[ci + 2]) ticker = parts[ci + 2];
     var statement = 'Financials';
     var fi = parts.indexOf('financials');
-    if (fi >= 0 && parts[fi + 1]) {
-      statement = parts[fi + 1].split('-').map(function (w) {
+    var segIdx = fi >= 0 ? fi : parts.indexOf('analysis');
+    if (segIdx >= 0 && parts[segIdx + 1]) {
+      statement = parts[segIdx + 1].split('-').map(function (w) {
         return w.charAt(0).toUpperCase() + w.slice(1);
       }).join(' ');
     }
@@ -379,10 +389,12 @@
     var parts = location.pathname.split('/').filter(Boolean);
     var fi = parts.indexOf('financials');
     if (fi >= 0 && parts[fi + 1]) return parts[fi + 1];
+    var ai = parts.indexOf('analysis');
+    if (ai >= 0 && parts[ai + 1]) return parts[ai + 1];
     if (parts.indexOf('growth') >= 0) return 'growth';
     return 'other';
   }
-  var TAB_SHORT = { 'income-statement': 'IS', 'balance-sheet': 'BS', 'cash-flow': 'CF', 'ratios': 'Ratios', 'growth': 'Growth' };
+  var TAB_SHORT = { 'income-statement': 'IS', 'balance-sheet': 'BS', 'cash-flow': 'CF', 'ratios': 'Ratios', 'growth': 'Growth', 'estimates': 'Est', 'multiples': 'Mult' };
   function tabShort(seg) { return TAB_SHORT[seg] || 'Other'; }
 
   function tickerKey() {
@@ -416,6 +428,7 @@
       var row = findRow(sel.label, occ);
       if (!row) return;
       sel.isPct = row.isPct;
+      sel.lineKind = row.lineKind || seg === 'multiples';
       var vals = {};
       state.parsed.periods.forEach(function (p, i) { vals[p] = row.values[i]; });
       sel.values = vals;
@@ -446,6 +459,15 @@
         storePendingFor = null;
         if (tickerKey() !== key) return; // navigated away meanwhile
         var stored = (res && Array.isArray(res[storageKey()])) ? res[storageKey()].filter(validSelection) : [];
+        // legacy: Estimates selections used to be stored under tab 'other'
+        if (tabSegment() === 'estimates') {
+          stored.forEach(function (s) {
+            if (s.tab === 'other') {
+              s.tab = 'estimates';
+              s.id = 'estimates|' + String(s.id).split('|').slice(1).join('|');
+            }
+          });
+        }
         var storedIds = {};
         stored.forEach(function (s) { storedIds[s.id] = true; });
         // keep anything selected while the load was in flight
@@ -461,7 +483,10 @@
     } catch (e) { LOG('load failed', e); storePendingFor = null; storeReadyFor = key; }
   }
 
-  /* Union of period labels across all selected series, chronological. */
+  /* Union of period labels across all selected series, chronological.
+     TTM is anchored immediately after the latest ACTUAL period: with forward
+     estimates (e.g. 2026-2030) in the mix, TTM is the current year, not the
+     end of time. */
   var lastPeriods = [];
   function currentPeriods() {
     var seen = {}, ordered = [];
@@ -470,9 +495,23 @@
         if (!seen[p]) { seen[p] = true; ordered.push(p); }
       });
     });
+    var actualMax = -Infinity;
+    state.selected.forEach(function (sel) {
+      if (sel.tab === 'estimates') return;
+      Object.keys(sel.values).forEach(function (p) {
+        if (/^ttm$/i.test(p)) return;
+        var k = periodKey(p, 0);
+        if (k < 1e8 && k > actualMax) actualMax = k;
+      });
+    });
+    var ttmKey = actualMax > -Infinity ? actualMax + 0.5 : 1e9;
     var idxOf = {};
     ordered.forEach(function (p, i) { idxOf[p] = i; });
-    ordered.sort(function (a, b) { return periodKey(a, idxOf[a]) - periodKey(b, idxOf[b]); });
+    ordered.sort(function (a, b) {
+      var ka = /^ttm$/i.test(a) ? ttmKey : periodKey(a, idxOf[a]);
+      var kb = /^ttm$/i.test(b) ? ttmKey : periodKey(b, idxOf[b]);
+      return ka - kb;
+    });
     return ordered;
   }
 
@@ -628,7 +667,7 @@
       var color = PALETTE.filter(function (c) { return used.indexOf(c) < 0; })[0] || PALETTE[state.selected.length % PALETTE.length];
       var vals = {};
       state.parsed.periods.forEach(function (p, i) { vals[p] = row.values[i]; });
-      state.selected.push({ id: id, tab: seg, label: row.label, color: color, isPct: row.isPct, values: vals });
+      state.selected.push({ id: id, tab: seg, label: row.label, color: color, isPct: row.isPct, lineKind: row.lineKind || seg === 'multiples', values: vals });
     }
     saveStore();
     renderChips();
@@ -694,13 +733,25 @@
   function planSeries() {
     var periods = currentPeriods();
     if (state.range !== 'all') {
-      var yrs = periods.map(periodYear).filter(function (y) { return y != null; });
-      if (yrs.length) {
-        var maxY = Math.max.apply(null, yrs);
+      // Anchor the window on ACTUAL periods; periods that exist only in
+      // estimates are the future tail and always stay.
+      var inActual = {}, inEst = {};
+      state.selected.forEach(function (sel) {
+        Object.keys(sel.values).forEach(function (p) {
+          (sel.tab === 'estimates' ? inEst : inActual)[p] = true;
+        });
+      });
+      var estOnly = {};
+      Object.keys(inEst).forEach(function (p) { if (!inActual[p]) estOnly[p] = true; });
+      var anchorYrs = periods.filter(function (p) { return !estOnly[p]; })
+        .map(periodYear).filter(function (y) { return y != null; });
+      if (!anchorYrs.length) anchorYrs = periods.map(periodYear).filter(function (y) { return y != null; });
+      if (anchorYrs.length) {
+        var maxY = Math.max.apply(null, anchorYrs);
         var minY = maxY - parseInt(state.range, 10) + 1;
         var filtered = periods.filter(function (p) {
           var y = periodYear(p);
-          return y == null || y >= minY;   // TTM and undated periods always stay
+          return y == null || estOnly[p] || y >= minY;   // TTM and undated periods always stay
         });
         if (filtered.length) periods = filtered;
       }
@@ -710,7 +761,8 @@
       return selList.map(function (s) {
         var aligned = periods.map(function (p) { return s.values[p] != null ? s.values[p] : null; });
         var t = transformSeries(s, aligned);
-        return { id: s.id, label: s.label, color: s.color, unit: t.unit, values: t.values, raw: aligned, isPct: s.isPct, kindPct: s.isPct };
+        var lk = s.lineKind != null ? s.lineKind : (s.isPct || s.tab === 'multiples' || ratioLabel(s.label));
+        return { id: s.id, label: s.label, color: s.color, unit: t.unit, values: t.values, raw: aligned, isPct: s.isPct, lineKind: lk };
       });
     }
     var picked = build(state.selected);
@@ -836,7 +888,7 @@
     var n = periods.length;
     // per-series render type: Auto draws percentages as lines, nominals as bars
     plan.series.forEach(function (s) {
-      s.rtype = state.chartType === 'auto' ? ((state.mode === 'growth' || s.kindPct) ? 'line' : 'bar') : state.chartType;
+      s.rtype = state.chartType === 'auto' ? ((state.mode === 'growth' || s.lineKind) ? 'line' : 'bar') : state.chartType;
     });
     var barSeries = plan.series.filter(function (s) { return s.rtype === 'bar'; });
     barSeries.forEach(function (s, i) { s.barSlot = i; });
@@ -1073,6 +1125,7 @@
   var lastFingerprint = '';
 
   function init() {
+    if (!/(financials|growth|analysis)/.test(location.pathname)) return false;
     var found;
     try { found = parseAny(); }
     catch (e) {

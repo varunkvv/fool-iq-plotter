@@ -3,8 +3,8 @@
 A Chrome extension that adds the charting Fool IQ's financials pages are missing:
 click any row in a financials table and it plots, right above the table.
 
-Works on **Income Statement, Balance Sheet, Cash Flow, Ratios and Growth** —
-annual and quarterly views, any ticker.
+Works on **Income Statement, Balance Sheet, Cash Flow, Ratios, Growth,
+Estimates and Valuation Multiples** — annual and quarterly views, any ticker.
 
 ## Install (about a minute)
 
@@ -27,8 +27,9 @@ To update later: `git pull`, click the reload arrow on the extension's card at
 
 - **Click a row** to add it to the chart; click again (or the × on its chip) to
   remove it. Up to 6 metrics at once.
-- **Auto / Line / Bars** — in Auto, percentages and ratios draw as lines and
-  nominal numbers as bars. Line or Bars forces everything one way.
+- **Auto / Line / Bars** — in Auto, percentages, ratios, yields and valuation
+  multiples draw as lines and nominal numbers as bars. Line or Bars forces
+  everything one way.
 - **Range shortcuts** — All / 10Y / 5Y / 3Y / 1Y trim the chart to the most
   recent years (TTM always stays). CSV and PNG exports respect the range.
 - **Values / Indexed / Growth** — raw values, indexed to 100 from the first
